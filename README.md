@@ -1,3 +1,12 @@
+```
+ ██████╗ ██████╗ ██████╗  █████╗ ██╗         ██████╗ ██████╗ ██╗██████╗  ██████╗ ███████╗
+██╔════╝██╔═══██╗██╔══██╗██╔══██╗██║         ██╔══██╗██╔══██╗██║██╔══██╗██╔════╝ ██╔════╝
+██║     ██║   ██║██████╔╝███████║██║         ██████╔╝██████╔╝██║██║  ██║██║  ███╗█████╗
+██║     ██║   ██║██╔══██╗██╔══██║██║         ██╔══██╗██╔══██╗██║██║  ██║██║   ██║██╔══╝
+╚██████╗╚██████╔╝██║  ██║██║  ██║███████╗    ██████╔╝██║  ██║██║██████╔╝╚██████╔╝███████╗
+ ╚═════╝ ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝    ╚═════╝ ╚═╝  ╚═╝╚═╝╚═════╝  ╚═════╝ ╚══════╝
+```
+
 # CoralBridge
 
 Use a Coral M.2 PCIe Edge TPU from Frigate running in Docker on Windows.
@@ -5,8 +14,17 @@ CoralBridge runs inference in a native .NET 10 Windows service. A dedicated
 Frigate `coralbridge` detector sends bounded HTTP requests and reports detector
 failures independently of empty scenes.
 
-```text
-Frigate container -> CoralBridge HTTP service :5555 -> Coral M.2 Edge TPU
+```
+┌─────────────────────┐     HTTP (port 5555)     ┌──────────────────────┐
+│  Frigate (Docker)   │ ──────────────────────▶  │  CoralBridge Service │
+│                     │     /v1/vision/detection │  (.NET 10 Windows)   │
+└─────────────────────┘                          └──────────┬───────────┘
+                                                            │ P/Invoke
+                                                            ▼
+                                                 ┌──────────────────────┐
+                                                 │  Coral M.2 TPU       │
+                                                 │  (~24ms inference)   │
+                                                 └──────────────────────┘
 ```
 
 The service retains its DeepStack-compatible `/v1/vision/detection` API for
@@ -91,6 +109,8 @@ require upgrading a working NVR.
 ## Monitor
 
 The Windows CLI reports service health and inference statistics:
+
+![CoralBridge CLI](assets/coral-cli-screen-grab.png)
 
 ```powershell
 dotnet run --project src/CoralBridge.Cli -- health
