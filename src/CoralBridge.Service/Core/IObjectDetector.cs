@@ -25,6 +25,15 @@ public interface IObjectDetector : IDisposable
     /// </summary>
     int InputHeight { get; }
 
+    /// <summary>Whether initialization has completed and inference is available.</summary>
+    bool IsReady => true;
+
+    /// <summary>Stable, non-sensitive reason for an unavailable detector.</summary>
+    string? Fault => null;
+
+    /// <summary>Identity of the loaded model, a SHA-256 digest for the native detector.</summary>
+    string ModelId => ModelName;
+
     /// <summary>
     /// Performs object detection on an image
     /// </summary>
@@ -37,5 +46,6 @@ public interface IObjectDetector : IDisposable
         ReadOnlySpan<byte> imageData,
         int originalWidth,
         int originalHeight,
-        float confidenceThreshold = 0.45f);
+        float confidenceThreshold = 0.45f,
+        CancellationToken cancellationToken = default);
 }

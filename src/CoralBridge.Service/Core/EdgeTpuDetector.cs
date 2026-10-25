@@ -1,257 +1,197 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using CoralBridge.Native;
 using CoralBridge.Native.SafeHandles;
 using CoralBridge.Processing;
-using Microsoft.Extensions.Logging;
 
 namespace CoralBridge.Core;
 
-/// <summary>
-/// Object detector using TensorFlow Lite with Edge TPU acceleration
-/// </summary>
+/// <summary>Object detector using TensorFlow Lite with Edge TPU acceleration.</summary>
 public sealed class EdgeTpuDetector : IObjectDetector
 {
     private readonly ILogger<EdgeTpuDetector> _logger;
     private readonly StatsCollector? _statsCollector;
-    private readonly TfLiteModelHandle _model;
-    private readonly TfLiteOptionsHandle _options;
-    private readonly TfLiteInterpreterHandle _interpreter;
+    private readonly DetectionMetrics? _metrics;
+    private readonly TfLiteModelHandle _model = null!;
+    private readonly TfLiteOptionsHandle _options = null!;
+    private readonly TfLiteInterpreterHandle _interpreter = null!;
     private readonly EdgeTpuDelegateHandle? _edgeTpuDelegate;
     private readonly object _inferenceLock = new();
     private bool _disposed;
+    private string? _fault;
 
     public string ModelName { get; }
+    public string ModelId { get; }
     public bool UsingEdgeTpu { get; }
-    public int InputWidth { get; } = 300;
-    public int InputHeight { get; } = 300;
+    public int InputWidth { get; }
+    public int InputHeight { get; }
+    public bool IsReady => !Volatile.Read(ref _disposed) && Volatile.Read(ref _fault) is null;
+    public string? Fault => Volatile.Read(ref _disposed) ? "disposed" : Volatile.Read(ref _fault);
 
-    public EdgeTpuDetector(string modelPath, ILogger<EdgeTpuDetector> logger, StatsCollector? statsCollector = null)
+    public EdgeTpuDetector(string modelPath, ILogger<EdgeTpuDetector> logger,
+        StatsCollector? statsCollector = null, bool requireEdgeTpu = false, DetectionMetrics? metrics = null)
     {
         _logger = logger;
         _statsCollector = statsCollector;
+        _metrics = metrics;
         ModelName = Path.GetFileName(modelPath);
+        using (var modelFile = File.OpenRead(modelPath))
+            ModelId = Convert.ToHexStringLower(SHA256.HashData(modelFile));
 
-        // Initialize native library resolver
-        NativeLibraryLoader.Initialize();
-
-        _logger.LogInformation("Loading model from: {ModelPath}", modelPath);
-
-        if (!File.Exists(modelPath))
-        {
-            throw new FileNotFoundException("Model file not found", modelPath);
-        }
-
-        // Load the model
-        _model = TfLiteModelHandle.CreateFromFile(modelPath);
-        _logger.LogInformation("Model loaded successfully");
-
-        // Create interpreter options
-        _options = TfLiteOptionsHandle.Create();
-        _options.SetNumThreads(Environment.ProcessorCount);
-
-        // Try to create Edge TPU delegate
-        string? runtimeVersion = null;
-        string deviceTypeStr = "CPU";
         try
         {
-            _logger.LogInformation("Attempting to initialize Edge TPU...");
-
-            // Log Edge TPU version
-            runtimeVersion = EdgeTpuInterop.GetVersion();
-            _logger.LogInformation("Edge TPU runtime version: {Version}", runtimeVersion ?? "unknown");
-
-            // List available devices
-            var devices = EdgeTpuInterop.ListDevices();
-            _logger.LogInformation("Found {Count} Edge TPU device(s)", devices.Length);
-
-            foreach (var device in devices)
+            NativeLibraryLoader.Initialize();
+            _model = TfLiteModelHandle.CreateFromFile(modelPath);
+            _options = TfLiteOptionsHandle.Create();
+            _options.SetNumThreads(Environment.ProcessorCount);
+            string? runtimeVersion = null;
+            var deviceTypeStr = "CPU";
+            try
             {
-                _logger.LogInformation("  - Type: {Type}, Path: {Path}",
-                    device.Type,
-                    device.GetPath() ?? "unknown");
+                runtimeVersion = EdgeTpuInterop.GetVersion();
+                var (delegateHandle, deviceType) = EdgeTpuDelegateHandle.CreateForAnyDevice();
+                _edgeTpuDelegate = delegateHandle;
+                if (_edgeTpuDelegate != null)
+                {
+                    _options.AddDelegate(_edgeTpuDelegate.DangerousGetHandle());
+                    UsingEdgeTpu = true;
+                    deviceTypeStr = deviceType?.ToString() ?? "Unknown";
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("Edge TPU initialization failed ({ExceptionType})", ex.GetType().Name);
             }
 
-            // Create delegate for any available device
-            var (delegateHandle, deviceType) = EdgeTpuDelegateHandle.CreateForAnyDevice();
-            _edgeTpuDelegate = delegateHandle;
+            if (requireEdgeTpu && !UsingEdgeTpu)
+                throw new InvalidOperationException("Strict TPU mode requires an available Edge TPU.");
+            if (!UsingEdgeTpu)
+                _logger.LogWarning("Compatibility mode permits CPU inference; strict TPU mode is disabled");
 
-            if (_edgeTpuDelegate != null)
-            {
-                _options.AddDelegate(_edgeTpuDelegate.DangerousGetHandle());
-                UsingEdgeTpu = true;
-                deviceTypeStr = deviceType?.ToString() ?? "Unknown";
-                _logger.LogInformation("Edge TPU delegate created and added to options (device type: {DeviceType})", deviceType);
-            }
-            else
-            {
-                _logger.LogWarning("Failed to create Edge TPU delegate, falling back to CPU");
-            }
-        }
-        catch (DllNotFoundException ex)
-        {
-            _logger.LogWarning(ex, "Edge TPU library not found, falling back to CPU inference");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to initialize Edge TPU, falling back to CPU inference");
-        }
-
-        // Create the interpreter with delegate in options
-        _interpreter = TfLiteInterpreterHandle.Create(_model, _options);
-        _logger.LogInformation("Interpreter created successfully");
-
-        // Allocate tensors
-        _interpreter.AllocateTensors();
-        _logger.LogInformation("Tensors allocated");
-
-        // Log input tensor info
-        var inputCount = _interpreter.GetInputTensorCount();
-        _logger.LogInformation("Input tensor count: {Count}", inputCount);
-
-        if (inputCount > 0)
-        {
+            _interpreter = TfLiteInterpreterHandle.Create(_model, _options);
+            _interpreter.AllocateTensors();
+            if (_interpreter.GetInputTensorCount() != 1)
+                throw new InvalidDataException("Expected one RGB uint8 input tensor.");
             var inputTensor = _interpreter.GetInputTensor(0);
+            if (inputTensor == IntPtr.Zero || TfLiteInterop.TfLiteTensorType(inputTensor) != TfLiteInterop.kTfLiteUInt8)
+                throw new InvalidDataException("Expected RGB uint8 input tensor.");
             var dims = _interpreter.GetTensorDimensions(inputTensor);
-            _logger.LogInformation("Input tensor shape: [{Dims}]", string.Join(", ", dims));
-
-            // Update input dimensions if different from default
-            if (dims.Length >= 3)
-            {
-                InputHeight = dims[1];
-                InputWidth = dims[2];
-            }
+            if (dims.Length != 4 || dims[0] != 1 || dims[3] != 3 || dims[1] <= 0 || dims[2] <= 0 ||
+                dims[1] > 8192 || dims[2] > 8192 || (long)dims[1] * dims[2] > 16_000_000)
+                throw new InvalidDataException("Expected bounded NHWC input tensor [1,H,W,3].");
+            InputHeight = dims[1];
+            InputWidth = dims[2];
+            if (TfLiteInterop.TfLiteTensorByteSize(inputTensor) != (nuint)checked(InputWidth * InputHeight * 3))
+                throw new InvalidDataException("Input tensor size does not match its dimensions.");
+            if (_interpreter.GetOutputTensorCount() != 4)
+                throw new InvalidDataException("Expected four post-processed output tensors.");
+            for (var index = 0; index < 4; index++)
+                ValidateOutputTensor(index);
+            _statsCollector?.SetDeviceInfo(deviceTypeStr, UsingEdgeTpu, ModelName, runtimeVersion);
+            _logger.LogInformation("Detector initialized with Edge TPU: {UsingEdgeTpu}", UsingEdgeTpu);
         }
-
-        // Log output tensor info
-        var outputCount = _interpreter.GetOutputTensorCount();
-        _logger.LogInformation("Output tensor count: {Count}", outputCount);
-
-        for (var i = 0; i < outputCount; i++)
+        catch
         {
-            var outputTensor = _interpreter.GetOutputTensor(i);
-            var dims = _interpreter.GetTensorDimensions(outputTensor);
-            var type = TfLiteInterop.TfLiteTensorType(outputTensor);
-            _logger.LogDebug("Output tensor {Index} shape: [{Dims}], type: {Type}",
-                i, string.Join(", ", dims), type);
+            // Initialization may fail after any handle was acquired. Release dependents first.
+            _interpreter?.Dispose();
+            _edgeTpuDelegate?.Dispose();
+            _options?.Dispose();
+            _model?.Dispose();
+            throw;
         }
-
-        _logger.LogInformation("Detector initialized - Using Edge TPU: {UsingEdgeTpu}", UsingEdgeTpu);
-
-        // Set device info on stats collector
-        _statsCollector?.SetDeviceInfo(deviceTypeStr, UsingEdgeTpu, ModelName, runtimeVersion);
     }
 
-    public DetectionResult Detect(
-        ReadOnlySpan<byte> imageData,
-        int originalWidth,
-        int originalHeight,
-        float confidenceThreshold = 0.45f)
+    public DetectionResult Detect(ReadOnlySpan<byte> imageData, int originalWidth, int originalHeight,
+        float confidenceThreshold = 0.45f, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         ObjectDisposedException.ThrowIf(_disposed, this);
-
-        var expectedSize = InputWidth * InputHeight * 3;
-        if (imageData.Length != expectedSize)
-        {
-            return DetectionResult.Fail(
-                $"Invalid input size. Expected {expectedSize} bytes, got {imageData.Length}");
-        }
+        if (!IsReady)
+            return DetectionResult.Fail("Detector is not ready.");
+        var expectedSize = checked(InputWidth * InputHeight * 3);
+        if (imageData.Length != expectedSize || originalWidth <= 0 || originalHeight <= 0 ||
+            !float.IsFinite(confidenceThreshold) || confidenceThreshold is < 0 or > 1)
+            return DetectionResult.Fail("Invalid inference input.");
 
         try
         {
             long inferenceTimeMs;
             List<Detection> detections;
-
-            // Synchronize inference (TFLite interpreter is not thread-safe)
-            // CRITICAL: Output tensor reading MUST be inside the lock because
-            // GetOutputTensorDataAsFloat returns a span pointing to internal
-            // TFLite memory that would be corrupted by concurrent inference.
+            // Invoke and all native output reads share this lock. No native span escapes.
             lock (_inferenceLock)
             {
-                // Copy input data to tensor
+                cancellationToken.ThrowIfCancellationRequested();
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                if (!IsReady)
+                    return DetectionResult.Fail("Detector is not ready.");
                 _interpreter.CopyToInputTensor(0, imageData);
-
-                // Run inference
-                var sw = Stopwatch.StartNew();
-                _interpreter.Invoke();
-                sw.Stop();
-                inferenceTimeMs = sw.ElapsedMilliseconds;
-
-                _logger.LogDebug("Inference completed in {Ms}ms", inferenceTimeMs);
-
-                // Parse output tensors (must be inside lock - spans point to internal memory)
-                // SSD MobileNet post-processed model outputs:
-                // 0: Boxes [1, N, 4] - ymin, xmin, ymax, xmax (normalized 0-1)
-                // 1: Classes [1, N] - class indices
-                // 2: Scores [1, N] - confidence scores
-                // 3: Count [1] - number of detections
-
-                var boxes = _interpreter.GetOutputTensorDataAsFloat(0);
-                var classes = _interpreter.GetOutputTensorDataAsFloat(1);
-                var scores = _interpreter.GetOutputTensorDataAsFloat(2);
-                var countData = _interpreter.GetOutputTensorDataAsFloat(3);
-
-                var count = (int)countData[0];
-                detections = new List<Detection>(count);
-
-                for (var i = 0; i < count; i++)
+                cancellationToken.ThrowIfCancellationRequested();
+                var invokeStarted = Stopwatch.GetTimestamp();
+                double invokeMilliseconds;
+                try
                 {
-                    var score = scores[i];
-                    if (score < confidenceThreshold)
-                    {
-                        continue;
-                    }
-
-                    var classId = (int)classes[i];
-                    var label = CocoLabels.GetLabel(classId);
-
-                    // Box format: ymin, xmin, ymax, xmax (normalized)
-                    var ymin = boxes[i * 4 + 0];
-                    var xmin = boxes[i * 4 + 1];
-                    var ymax = boxes[i * 4 + 2];
-                    var xmax = boxes[i * 4 + 3];
-
-                    // Scale to original image dimensions
-                    detections.Add(new Detection
-                    {
-                        Label = label,
-                        Confidence = score,
-                        XMin = (int)(xmin * originalWidth),
-                        YMin = (int)(ymin * originalHeight),
-                        XMax = (int)(xmax * originalWidth),
-                        YMax = (int)(ymax * originalHeight)
-                    });
+                    _interpreter.Invoke();
+                }
+                finally
+                {
+                    invokeMilliseconds = Stopwatch.GetElapsedTime(invokeStarted).TotalMilliseconds;
+                    _metrics?.Record("invoke", invokeMilliseconds);
+                }
+                inferenceTimeMs = (long)invokeMilliseconds;
+                var parseStarted = Stopwatch.GetTimestamp();
+                try
+                {
+                    for (var index = 0; index < 4; index++)
+                        ValidateOutputTensor(index);
+                    detections = TensorOutputParser.Parse(
+                        _interpreter.GetOutputTensorDataAsFloat(0),
+                        _interpreter.GetOutputTensorDataAsFloat(1),
+                        _interpreter.GetOutputTensorDataAsFloat(2),
+                        _interpreter.GetOutputTensorDataAsFloat(3),
+                        originalWidth, originalHeight, confidenceThreshold);
+                }
+                finally
+                {
+                    _metrics?.Record("parse", Stopwatch.GetElapsedTime(parseStarted).TotalMilliseconds);
                 }
             }
-
-            _logger.LogDebug("Found {Count} detection(s) above threshold {Threshold}",
-                detections.Count, confidenceThreshold);
-
-            // Record successful inference
             _statsCollector?.RecordInference(inferenceTimeMs, success: true);
-
             return DetectionResult.Ok(detections, inferenceTimeMs);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Detection failed");
-
-            // Record failed inference
+            Volatile.Write(ref _fault, "inference_failed");
+            _statsCollector?.SetUnavailable();
+            _logger.LogError("Native detection failed ({ExceptionType})", ex.GetType().Name);
             _statsCollector?.RecordInference(0, success: false);
-
-            return DetectionResult.Fail($"Detection failed: {ex.Message}");
+            return DetectionResult.Fail("Detection failed.");
         }
+    }
+
+    private void ValidateOutputTensor(int index)
+    {
+        var tensor = _interpreter.GetOutputTensor(index);
+        if (tensor == IntPtr.Zero)
+            throw new InvalidDataException("Missing output tensor.");
+        TensorOutputParser.ValidateStorage(TfLiteInterop.TfLiteTensorType(tensor),
+            TfLiteInterop.TfLiteTensorByteSize(tensor), TfLiteInterop.TfLiteTensorData(tensor) != IntPtr.Zero);
     }
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
-
-        _interpreter.Dispose();
-        _edgeTpuDelegate?.Dispose();
-        _options.Dispose();
-        _model.Dispose();
-
+        lock (_inferenceLock)
+        {
+            if (_disposed) return;
+            Volatile.Write(ref _disposed, true);
+            _interpreter.Dispose();
+            _edgeTpuDelegate?.Dispose();
+            _options.Dispose();
+            _model.Dispose();
+        }
         _logger.LogInformation("Detector disposed");
     }
 }

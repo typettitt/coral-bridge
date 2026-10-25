@@ -13,6 +13,9 @@ publish/
 # Claude Code internal files
 .claude/
 
+# Local sprint planning and execution state
+/docs/sprints/
+
 # Old Python implementation docs (deprecated)
 CLAUDE.md
 
@@ -46,3 +49,9 @@ logs/
 # Large binary files (users download separately)
 *.tflite
 runtime/tensorflowlite_c.dll
+
+# Python development caches
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.venv/

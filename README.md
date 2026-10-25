@@ -1,277 +1,181 @@
-```
- ██████╗ ██████╗ ██████╗  █████╗ ██╗         ██████╗ ██████╗ ██╗██████╗  ██████╗ ███████╗
-██╔════╝██╔═══██╗██╔══██╗██╔══██╗██║         ██╔══██╗██╔══██╗██║██╔══██╗██╔════╝ ██╔════╝
-██║     ██║   ██║██████╔╝███████║██║         ██████╔╝██████╔╝██║██║  ██║██║  ███╗█████╗
-██║     ██║   ██║██╔══██╗██╔══██║██║         ██╔══██╗██╔══██╗██║██║  ██║██║   ██║██╔══╝
-╚██████╗╚██████╔╝██║  ██║██║  ██║███████╗    ██████╔╝██║  ██║██║██████╔╝╚██████╔╝███████╗
- ╚═════╝ ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝    ╚═════╝ ╚═╝  ╚═╝╚═╝╚═════╝  ╚═════╝ ╚══════╝
-```
+# CoralBridge
 
-**Use your Coral M.2 Edge TPU with Frigate on Windows.**
+Use a Coral M.2 PCIe Edge TPU from Frigate running in Docker on Windows.
+CoralBridge runs inference in a native .NET 10 Windows service. A dedicated
+Frigate `coralbridge` detector sends bounded HTTP requests and reports detector
+failures independently of empty scenes.
 
-A .NET 10 Windows Service that bridges Docker containers to a Coral M.2 PCIe Edge TPU, exposing a DeepStack-compatible HTTP API. Built for the [Frigate NVR](https://frigate.video/) community.
-
-## Why CoralBridge?
-
-Docker on Windows cannot directly access PCIe hardware like the Coral M.2 Edge TPU. CoralBridge solves this by running as a native Windows service that:
-
-1. Communicates directly with the TPU via the Edge TPU runtime
-2. Exposes a DeepStack-compatible REST API on port 5555
-3. Allows Frigate (or any container) to use the TPU over HTTP
-
-```
-┌─────────────────────┐     HTTP (port 5555)     ┌──────────────────────┐
-│  Frigate (Docker)   │ ──────────────────────▶  │  CoralBridge Service │
-│                     │     /v1/vision/detection │  (.NET 10 Windows)   │
-└─────────────────────┘                          └──────────┬───────────┘
-                                                            │ P/Invoke
-                                                            ▼
-                                                 ┌──────────────────────┐
-                                                 │  Coral M.2 TPU       │
-                                                 │  (~15ms inference)   │
-                                                 └──────────────────────┘
+```text
+Frigate container -> CoralBridge HTTP service :5555 -> Coral M.2 Edge TPU
 ```
 
-## Performance
-
-With Edge TPU acceleration:
-- **15-25ms** average inference time
-- Handles multiple concurrent requests
-- Runs as a lightweight Windows service
-
-## CLI Tool
-
-CoralBridge includes `coralctl`, a command-line tool for monitoring the service.
-
-![CoralBridge CLI](assets/coral-cli-screen-grab.png)
-
-### Installation
-
-```powershell
-# Build the CLI
-dotnet build src/CoralBridge.Cli
-
-# Run directly
-dotnet run --project src/CoralBridge.Cli -- <command>
-
-# Or publish and add to PATH
-dotnet publish src/CoralBridge.Cli -c Release -o ~/.coralctl
-```
-
-### Commands
-
-```powershell
-# Check service health
-coralctl health
-
-# View inference statistics
-coralctl stats
-
-# Live monitoring dashboard (updates every second)
-coralctl stats --watch
-
-# Show temperature in Fahrenheit
-coralctl stats --watch --fahrenheit
-
-# Connect to a different service URL
-coralctl stats --url http://192.168.1.100:5555
-
-# Show CLI and service versions
-coralctl version
-```
-
-### Options
-
-| Option | Short | Description |
-|--------|-------|-------------|
-| `--url` | `-u` | Service URL (default: `http://localhost:5555`) |
-| `--watch` | `-w` | Continuously monitor stats |
-| `--fahrenheit` | `-f` | Display temperature in Fahrenheit |
+The service retains its DeepStack-compatible `/v1/vision/detection` API for
+existing clients. The new Frigate adapter does not depend on Frigate's legacy
+DeepStack plugin and never accepts CPU fallback.
 
 ## Requirements
 
-- Windows 10/11 (x64)
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-- Coral M.2 Edge TPU (PCIe) with drivers installed
+- Windows x64, a Coral M.2 PCIe Edge TPU, and its Windows driver/runtime.
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) to build.
+- Docker Desktop using Linux containers for Frigate and adapter image builds.
+- `tensorflowlite_c.dll` **2.4.1** and an Edge TPU-compiled model, downloaded
+  separately. The tested model is EfficientDet Lite0 320.
 
-## Quick Start
+See [compatibility](docs/COMPATIBILITY.md) for the retained native runtime and
+qualified Frigate revisions. Model/runtime changes require hardware validation.
 
-### 1. Clone and Setup
+## Run the Windows service
 
-```powershell
-git clone https://github.com/typettitt/coral-bridge.git
-cd coral-bridge
-```
-
-### 2. Install Edge TPU Runtime
-
-Run as Administrator:
-```powershell
-.\runtime\edgetpu_runtime\install.bat
-```
-
-### 3. Download TensorFlow Lite Library
-
-Download `tensorflowlite_c.dll` v2.4.1 from [ValYouW/tflite-dist](https://github.com/ValYouW/tflite-dist/releases/tag/v2.4.1):
-
-1. Download `tflite-dist.zip` from the release
-2. Extract `tflite-dist/libs/windows_x86_64/tensorflowlite_c.dll`
-3. Place in the `runtime/` folder
-
-> **Important:** You must use TensorFlow Lite **v2.4.1** specifically. Newer versions are incompatible with the Edge TPU runtime. See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) for details.
-
-### 4. Download a Model
-
-Download an Edge TPU model to the `models/` folder. Recommended:
-- [ssd_mobilenet_v1_coco_quant_postprocess_edgetpu.tflite](https://github.com/google-coral/test_data/raw/master/ssd_mobilenet_v1_coco_quant_postprocess_edgetpu.tflite)
+Clone this repository, then install the included runtime from elevated PowerShell:
 
 ```powershell
-Invoke-WebRequest -Uri "https://github.com/google-coral/test_data/raw/master/ssd_mobilenet_v1_coco_quant_postprocess_edgetpu.tflite" -OutFile "models/ssd_mobilenet_v1_coco_quant_postprocess_edgetpu.tflite"
+./runtime/edgetpu_runtime/install.bat
 ```
 
-### 5. Run the Service
+Download `tflite-dist.zip` from
+[ValYouW/tflite-dist v2.4.1](https://github.com/ValYouW/tflite-dist/releases/tag/v2.4.1).
+Extract `libs/windows_x86_64/tensorflowlite_c.dll` from the archive into this
+repository's `runtime/` directory. Download the model from Google's Coral test data:
 
 ```powershell
-cd src/CoralBridge.Service
-dotnet run
+New-Item -ItemType Directory -Path models -Force
+Invoke-WebRequest `
+  -Uri https://raw.githubusercontent.com/google-coral/test_data/master/efficientdet_lite0_320_ptq_edgetpu.tflite `
+  -OutFile models/efficientdet_lite0_320_ptq_edgetpu.tflite
+dotnet run --project src/CoralBridge.Service -- --CoralBridge:RequireEdgeTpu=true
 ```
 
-### 6. Test It
+In another terminal, check `Invoke-RestMethod http://localhost:5555/health`.
+It must report `status: healthy`, `using_edgetpu: true`, and the expected model
+and 320x320 dimensions. For automatic startup, updates, private tests, and
+rollback, follow [service operations](docs/frigate/adapter.md).
+Build and verify a new package before interrupting a working installation.
+
+## Connect Frigate
+
+Build the pinned stable image with the adapter included:
 
 ```powershell
-# Health check
-curl http://localhost:5555/health
-
-# Should show: "using_edgetpu": true
+./packaging/frigate/build-images.ps1 -Flavor stable
 ```
 
-## Install as Windows Service
-
-To run CoralBridge automatically on startup:
-
-```powershell
-# Run as Administrator
-.\scripts\install-service.ps1
-```
-
-## Frigate Configuration
-
-Configure Frigate to use CoralBridge as a detector in your `frigate.yml`:
+Use the resulting local `coralbridge-frigate:stable` image in your existing
+Frigate deployment. Merge the `model` and `detectors` sections from the
+[stable example](packaging/frigate/examples/stable.yml); retain your cameras,
+storage, networks, and other settings. Its detector entry is:
 
 ```yaml
 detectors:
   coralbridge:
-    type: deepstack
-    api_url: http://host.docker.internal:5555/v1/vision/detection
+    type: coralbridge
+    endpoint: http://host.docker.internal:5555
+    expected_model: efficientdet_lite0_320_ptq_edgetpu.tflite
+    service_confidence: null
+    threshold: 0.4
+    truck_alias: true
+    reverse_labels: {car: 2}
+    status_path: /tmp/cache/coralbridge/detector.json
 ```
 
-## API Reference
+The explicit `car` mapping resolves duplicate names in the upstream label map.
+JPEG encoding, the service's omitted-confidence default of 0.45, and the adapter's
+0.4 post-filter preserve migration behavior. Scanning, ordering, and boundary
+corrections are described in the [adapter contract](docs/frigate/adapter.md#detection-and-failure-contract).
 
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/` | Service info |
-| GET | `/health` | Status, model name, TPU availability |
-| POST | `/v1/vision/detection` | Object detection (DeepStack format) |
+Pinned development uses `models` and device strings. Use its
+[separate example](packaging/frigate/examples/development.yml), not the stable YAML.
+See [image builds and validation](docs/frigate/adapter.md#build-and-configure) for immutable
+identities and update requirements. A development compatibility test does not
+require upgrading a working NVR.
 
-### Detection Request
+## Monitor
 
-```bash
-curl -X POST http://localhost:5555/v1/vision/detection \
-  -F "image=@photo.jpg" \
-  -F "min_confidence=0.5"
+The Windows CLI reports service health and inference statistics:
+
+```powershell
+dotnet run --project src/CoralBridge.Cli -- health
+dotnet run --project src/CoralBridge.Cli -- stats --watch
+# Optional: --url http://localhost:5555 or --fahrenheit
 ```
 
-### Detection Response
+Check the Frigate detector separately inside its container:
 
-```json
-{
-  "success": true,
-  "predictions": [
-    {
-      "label": "person",
-      "confidence": 0.95,
-      "x_min": 100,
-      "y_min": 150,
-      "x_max": 300,
-      "y_max": 500
-    }
-  ]
-}
+```sh
+docker exec frigate python3 -m coralbridge.status /tmp/cache/coralbridge/detector.json
 ```
 
-## Configuration
+The command fails for degraded, missing, stale, or dead-writer state. Frigate's
+native result tensor cannot distinguish a failed-frame placeholder from an empty
+scene, so its normal health check alone is insufficient for detector monitoring.
+Do not automatically restart the whole NVR based on this detector-only check.
 
-Edit `src/CoralBridge.Service/appsettings.json`:
+## Service configuration and API
+
+Installed-service settings belong under `CoralBridge` in
+`appsettings.Production.json`; relative model paths use the executable directory.
+Enable strict TPU mode for this adapter:
 
 ```json
 {
   "CoralBridge": {
-    "ModelPath": "../../models/ssd_mobilenet_v1_coco_quant_postprocess_edgetpu.tflite",
-    "DefaultConfidence": 0.45
-  },
-  "Kestrel": {
-    "Endpoints": {
-      "Http": { "Url": "http://0.0.0.0:5555" }
-    }
+    "ModelPath": "models/efficientdet_lite0_320_ptq_edgetpu.tflite",
+    "DefaultConfidence": 0.45,
+    "BindAddress": "0.0.0.0",
+    "Port": 5555,
+    "RequireEdgeTpu": true
   }
 }
 ```
 
-## Building from Source
+`BindAddress` and `Port` select the single listener. The default bind remains all
+interfaces for existing deployments; choose an appropriate trusted interface.
+The service is intended for a trusted local network and does not add authentication.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/` | Service information |
+| GET | `/health` | Readiness, TPU/model dimensions, process and model identity |
+| GET | `/stats` | Native inference statistics and bounded pipeline metrics |
+| POST | `/v1/vision/detection` | Multipart `image`, optional finite `min_confidence` in [0,1] |
+
+Successful responses contain `success: true` and `predictions`, which may be
+empty. Existing inference errors retain HTTP 200 with `success: false`; clients
+must inspect the envelope. Invalid, oversized, slow, or overloaded requests are
+explicitly rejected. Defaults allow four admitted requests, a 250 ms invocation
+queue wait, a 10 MiB request, and an 8 MiB image. See
+[service operations](docs/frigate/adapter.md) for all limits and error codes.
+
+## Performance
+
+On the tested host, EfficientDet Lite0 320 with the new service and adapter
+measured **28.20-28.57 ms end-to-end p95 at 10 requests/s**. All 2,000 staged-service
+calls were below 50 ms. Native invocation alone had a diagnostic median near
+24 ms; native timing is not whole-request latency.
+
+Simultaneous requests queue for one TPU: a three-client burst test reached
+80.82 ms p95. The [performance report](docs/frigate/performance.md) includes
+measurement boundaries, confidence intervals, overload accounting, and limitations.
+
+## Build and test
 
 ```powershell
-# Build
-dotnet build
-
-# Run tests
-dotnet test
-
-# Publish release
-dotnet publish src/CoralBridge.Service -c Release -o publish
+dotnet build CoralBridge.slnx -c Release
+dotnet test CoralBridge.slnx -c Release --no-build
+dotnet format CoralBridge.slnx --verify-no-changes --no-restore
+python -m pip install -r integrations/frigate/requirements-test.lock
+python -m pytest integrations/frigate/tests
+python -m ruff check integrations/frigate packaging/frigate
+python -m ruff format --check integrations/frigate packaging/frigate
+./packaging/frigate/test-config-matrix.ps1
 ```
 
-## Troubleshooting
-
-### Service won't start
-1. Check Windows Event Viewer for errors
-2. Verify Edge TPU drivers installed (`runtime/edgetpu_runtime/install.bat`)
-3. Ensure `tensorflowlite_c.dll` v2.4.1 is in `runtime/`
-4. Check port 5555 is not in use
-
-### No Edge TPU detected
-1. Verify TPU appears in Device Manager under "Coral PCIe Accelerator"
-2. Re-run `install.bat` as Administrator
-3. Check `/health` endpoint - should show `using_edgetpu: true`
-
-### Slow inference (>100ms)
-- Verify `using_edgetpu: true` in health response
-- Ensure using an `_edgetpu.tflite` model variant
-- Check CPU isn't maxed out
-
-## Project Structure
-
-```
-coral-bridge/
-├── src/CoralBridge.Service/    # Main service
-│   ├── Native/                 # P/Invoke bindings for TFLite & EdgeTPU
-│   ├── Core/                   # Detection engine
-│   ├── Processing/             # Image preprocessing
-│   └── Api/                    # REST endpoints
-├── tests/                      # Unit tests
-├── models/                     # TFLite models (download separately)
-├── runtime/                    # Native DLLs
-│   ├── tensorflowlite_c.dll    # TFLite v2.4.1 (download separately)
-│   └── edgetpu_runtime/        # Edge TPU installer & DLLs
-├── scripts/                    # Install/test scripts
-└── docs/                       # Additional documentation
-```
+Use Python 3.13 for the isolated local test environment; do not install that lock
+over Frigate's own packages. Unit tests use fakes and do not initialize hardware.
+Run the .NET, Python, and pinned-image configuration checks locally before
+publishing changes. Actual TPU, service-restoration, and private-fixture checks
+remain separate hardware gates; unit tests do not replace them.
 
 ## License
 
-MIT
-
-## Acknowledgments
-
-- [Google Coral](https://coral.ai/) for the Edge TPU hardware and runtime
-- [Frigate NVR](https://frigate.video/) for the inspiration
-- [ValYouW/tflite-dist](https://github.com/ValYouW/tflite-dist) for compatible TFLite builds
+MIT. Built with [Google Coral](https://coral.ai/), [Frigate](https://frigate.video/),
+and the compatible native build from [ValYouW/tflite-dist](https://github.com/ValYouW/tflite-dist).

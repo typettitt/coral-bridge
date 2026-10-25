@@ -1,11 +1,13 @@
+using CoralBridge.Core;
 using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats;
 using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Processing;
 
 namespace CoralBridge.Processing;
 
 /// <summary>
-/// Handles image preprocessing for the SSD MobileNet model
+/// Handles bounded image preprocessing for the configured RGB detector model.
 /// </summary>
 public static class ImagePreprocessor
 {
@@ -22,15 +24,26 @@ public static class ImagePreprocessor
     /// Resizes to the target dimensions and converts to RGB byte array.
     /// </summary>
     /// <param name="imageStream">Stream containing the image data</param>
-    /// <param name="targetWidth">Target width (e.g., 300 for SSD MobileNet)</param>
-    /// <param name="targetHeight">Target height (e.g., 300 for SSD MobileNet)</param>
+    /// <param name="targetWidth">Model input width</param>
+    /// <param name="targetHeight">Model input height</param>
     /// <returns>Preprocessed image data in NHWC format</returns>
     public static async Task<PreprocessedImage> PreprocessAsync(
         Stream imageStream,
         int targetWidth,
-        int targetHeight)
+        int targetHeight,
+        ServiceOptions? limits = null,
+        CancellationToken cancellationToken = default)
     {
-        using var image = await Image.LoadAsync<Rgb24>(imageStream);
+        limits ??= new ServiceOptions();
+        if (!imageStream.CanSeek) throw new InvalidDataException("Image input must be seekable.");
+        if (imageStream.Length > limits.MaxImageBytes) throw new InvalidDataException("Image exceeds the byte limit.");
+        var origin = imageStream.Position;
+        var decoderOptions = new DecoderOptions { SkipMetadata = true, MaxFrames = 1 };
+        var info = await Image.IdentifyAsync(decoderOptions, imageStream, cancellationToken);
+        ValidateDimensions(info.Width, info.Height, limits);
+        imageStream.Position = origin;
+        using var image = await Image.LoadAsync<Rgb24>(decoderOptions, imageStream, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         return Preprocess(image, targetWidth, targetHeight);
     }
 
@@ -42,7 +55,12 @@ public static class ImagePreprocessor
         int targetWidth,
         int targetHeight)
     {
-        using var image = Image.Load<Rgb24>(imageBytes);
+        var limits = new ServiceOptions();
+        if (imageBytes.Length > limits.MaxImageBytes) throw new InvalidDataException("Image exceeds the byte limit.");
+        var decoderOptions = new DecoderOptions { SkipMetadata = true, MaxFrames = 1 };
+        var info = Image.Identify(decoderOptions, imageBytes);
+        ValidateDimensions(info.Width, info.Height, limits);
+        using var image = Image.Load<Rgb24>(decoderOptions, imageBytes);
         return Preprocess(image, targetWidth, targetHeight);
     }
 
@@ -54,6 +72,8 @@ public static class ImagePreprocessor
         int targetWidth,
         int targetHeight)
     {
+        ValidateDimensions(image.Width, image.Height, new ServiceOptions());
+        ValidateDimensions(targetWidth, targetHeight, new ServiceOptions());
         var originalWidth = image.Width;
         var originalHeight = image.Height;
 
@@ -64,7 +84,7 @@ public static class ImagePreprocessor
         }
 
         // Convert to RGB byte array in NHWC format [1, H, W, 3]
-        var data = new byte[targetWidth * targetHeight * 3];
+        var data = new byte[checked(targetWidth * targetHeight * 3)];
 
         image.ProcessPixelRows(accessor =>
         {
@@ -88,32 +108,11 @@ public static class ImagePreprocessor
         return new PreprocessedImage(data, originalWidth, originalHeight);
     }
 
-    /// <summary>
-    /// Extracts the image from a multipart form data request.
-    /// </summary>
-    public static async Task<(Stream ImageStream, string? FileName)?> ExtractImageFromFormAsync(
-        HttpRequest request)
+    private static void ValidateDimensions(int width, int height, ServiceOptions limits)
     {
-        if (!request.HasFormContentType)
-        {
-            return null;
-        }
-
-        var form = await request.ReadFormAsync();
-
-        // Check for "image" field (DeepStack format)
-        if (form.Files.GetFile("image") is { } imageFile)
-        {
-            return (imageFile.OpenReadStream(), imageFile.FileName);
-        }
-
-        // Check for any file
-        if (form.Files.Count > 0)
-        {
-            var file = form.Files[0];
-            return (file.OpenReadStream(), file.FileName);
-        }
-
-        return null;
+        if (width <= 0 || height <= 0 || width > limits.MaxImageDimension ||
+            height > limits.MaxImageDimension || (long)width * height > limits.MaxImagePixels)
+            throw new InvalidDataException("Image dimensions exceed configured limits.");
     }
+
 }

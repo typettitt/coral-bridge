@@ -23,8 +23,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Copy native libraries to output -->
-    <None Include="..\..\runtime\edgetpu_runtime\libedgetpu\direct\x64_windows\edgetpu.dll" CopyToOutputDirectory="PreserveNewest" Link="edgetpu.dll" />
-    <None Include="..\..\runtime\tensorflowlite_c.dll" CopyToOutputDirectory="PreserveNewest" Link="tensorflowlite_c.dll" />
+    <!-- Native libraries are optional for hardware-free tests, required for deployment. -->
+    <None Include="..\..\runtime\edgetpu_runtime\libedgetpu\direct\x64_windows\edgetpu.dll" Condition="Exists('..\..\runtime\edgetpu_runtime\libedgetpu\direct\x64_windows\edgetpu.dll')" CopyToOutputDirectory="PreserveNewest" Link="edgetpu.dll" />
+    <None Include="..\..\runtime\tensorflowlite_c.dll" Condition="Exists('..\..\runtime\tensorflowlite_c.dll')" CopyToOutputDirectory="PreserveNewest" Link="tensorflowlite_c.dll" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "platform": "linux/amd64",
+  "stable": {
+    "source_commit": "cfa08c56b23d23280c3d0a218e5a43182c97445b",
+    "version": "0.18.2-cfa08c5",
+    "image": "ghcr.io/blakeblackshear/frigate@sha256:1cafb6ebbaff0aaf275cc3f31951bcf7e29f3989f18a10ba9565091367d8736c",
+    "source_hashes": {
+      "frigate/config/config.py": "2d35ebfdcaf1ae87b14fbeedcea2705dbc76eb039eb795a61ea632855c899630",
+      "frigate/detectors/detector_types.py": "54cbdb078cc3bca2492189ad0915b0fd24a8d7113592225e478ba5f3eb922b99",
+      "frigate/object_detection/base.py": "5363c3ebe8193ad929f3e2e9a5f9434bc5f9770e67cd684c3bfcd1aff79d4a1b",
+      "frigate/watchdog.py": "e1daa0e2b51a147c5ee409e171f216d11c1e91fbee31f30eec2d8280596f9bdc"
+    }
+  },
+  "development": {
+    "source_commit": "04c62c2ce3c458d1f8a3e61c45fb08c3c51b109a",
+    "version": "0.19.0-04c62c2",
+    "image": "ghcr.io/blakeblackshear/frigate@sha256:d4ca25ea94c7fa953b52efa9cd1cee520115b98743d12149619315f4b77227f9",
+    "upstream_tag_at_resolution": "04c62c2-amd64",
+    "index_digest": "sha256:6bcdc0dc2d157f198c3a2d93cb384d048c75842121c276802826bb4d224c57e6",
+    "attestation_manifest_digest": "sha256:9ef83be0de26f1ffb2d6709e22fede5e6b6e8df8cfb62ef37c844434a48e2c91",
+    "source_hashes": {
+      "frigate/config/config.py": "88ae61ca66f85d39b9c094739039349888feb979d56d2dd1ba7a8611eeb74bc5",
+      "frigate/detectors/detector_types.py": "0e2e59ff70d50c17ba425bca9db51e569eeeb958cdfcfdd27454b83a5803db41",
+      "frigate/object_detection/base.py": "e476d6e37b353a6a9348b772b4e02dac6081a785272a7d723f56bcddd43ada2b",
+      "frigate/watchdog.py": "e362d6bb7ea9651e09ff686847f6bffecdaf33c1766030b9f21945c19862bcc7"
+    }
+  }
+}

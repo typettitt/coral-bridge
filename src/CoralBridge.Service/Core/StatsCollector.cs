@@ -17,6 +17,7 @@ public sealed class StatsCollector : IDisposable
     private readonly TimeSpan _windowSize = TimeSpan.FromSeconds(60);
     private readonly PerformanceCounter? _temperatureCounter;
     private readonly string? _temperatureError;
+    private readonly DetectionMetrics? _metrics;
 
     private long _totalInferences;
     private long _successfulInferences;
@@ -29,8 +30,9 @@ public sealed class StatsCollector : IDisposable
     private string _modelName = "";
     private string? _runtimeVersion;
 
-    public StatsCollector()
+    public StatsCollector(DetectionMetrics? metrics = null)
     {
+        _metrics = metrics;
         if (OperatingSystem.IsWindows())
         {
             (_temperatureCounter, _temperatureError) = TryInitializeTemperatureCounter();
@@ -105,6 +107,9 @@ public sealed class StatsCollector : IDisposable
         _deviceStatus = "ready";
     }
 
+    /// <summary>Marks initialization or native inference failure without claiming readiness.</summary>
+    public void SetUnavailable() => _deviceStatus = "unavailable";
+
     /// <summary>
     /// Gets a snapshot of current statistics
     /// </summary>
@@ -138,6 +143,7 @@ public sealed class StatsCollector : IDisposable
             SuccessRate = Math.Round(successRate, 4),
             InferencesPerSecond = Math.Round(inferencesPerSecond, 2),
             LatencyMs = latencyStats,
+            Pipeline = _metrics?.Snapshot(),
             Device = new DeviceInfo
             {
                 Status = _deviceStatus,

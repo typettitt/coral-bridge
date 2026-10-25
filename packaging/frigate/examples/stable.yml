@@ -1,0 +1,21 @@
+# Frigate 0.18.2: merge model/detectors into your own configuration.
+# This standalone example intentionally has no cameras or MQTT connections.
+mqtt:
+  enabled: false
+cameras: {}
+model:
+  width: 320
+  height: 320
+  input_tensor: nhwc
+  input_pixel_format: rgb
+  input_dtype: int
+detectors:
+  coralbridge:
+    type: coralbridge
+    endpoint: http://host.docker.internal:5555
+    expected_model: efficientdet_lite0_320_ptq_edgetpu.tflite
+    service_confidence: null # Keep the service's legacy 0.45 default.
+    threshold: 0.4
+    truck_alias: true
+    reverse_labels: {car: 2} # Upstream's default map names IDs 2 and 7 "car".
+    status_path: /tmp/cache/coralbridge/detector.json

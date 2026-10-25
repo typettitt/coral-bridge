@@ -1,0 +1,17 @@
+# Pinned Frigate 0.19.0-04c62c2: merge models into your own configuration.
+# Set these container environment values (options aren't in the device string):
+# CORALBRIDGE_REVERSE_LABELS={"car":2}
+# CORALBRIDGE_STATUS_PATH=/tmp/cache/coralbridge/detector.json
+# Defaults: expected EfficientDet Lite0 320, service threshold omitted (0.45),
+# adapter threshold 0.4, truck-to-car alias enabled. See the adapter contract.
+mqtt:
+  enabled: false
+cameras: {}
+models:
+  - width: 320
+    height: 320
+    input_tensor: nhwc
+    input_pixel_format: rgb
+    input_dtype: int
+    devices:
+      - "coralbridge:http://host.docker.internal:5555"

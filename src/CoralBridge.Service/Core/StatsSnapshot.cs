@@ -30,6 +30,9 @@ public record StatsSnapshot
 
     [JsonPropertyName("device")]
     public DeviceInfo Device { get; init; } = new();
+
+    [JsonPropertyName("pipeline")]
+    public DetectionMetricsSnapshot? Pipeline { get; init; }
 }
 
 /// <summary>
