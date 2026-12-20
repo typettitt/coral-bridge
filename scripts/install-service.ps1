@@ -37,7 +37,7 @@ if (-not $isAdmin) {
     exit 1
 }
 
-$repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$repoRoot = Split-Path -Parent $PSScriptRoot
 $projectPath = Join-Path $repoRoot "src\CoralBridge.Service"
 $modelsPath = Join-Path $repoRoot "models"
 $runtimePath = Join-Path $repoRoot "runtime\edgetpu_runtime\libedgetpu\direct\x64_windows"

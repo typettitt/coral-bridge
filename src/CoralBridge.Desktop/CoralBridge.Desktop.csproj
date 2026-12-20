@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <Version>1.1.0</Version>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ApplicationIcon>../../assets/coral.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../CoralBridge.Cli/StatsResponse.cs" Link="StatsResponse.cs" />
+    <Resource Include="../../assets/coral.ico" Link="coral.ico" />
+    <Resource Include="../../assets/coral.png" Link="coral.png" />
+  </ItemGroup>
+</Project>

@@ -1,4 +1,4 @@
-ARG BASE_IMAGE=ghcr.io/blakeblackshear/frigate@sha256:1cafb6ebbaff0aaf275cc3f31951bcf7e29f3989f18a10ba9565091367d8736c
+ARG BASE_IMAGE=ghcr.io/blakeblackshear/frigate@sha256:10f9d92e65d756e53b036b9cd32448e55ef16028e39ffac5bd66f76f2fe52c3a
 FROM ${BASE_IMAGE}
 ARG BASE_IMAGE
 ARG FRIGATE_REVISION

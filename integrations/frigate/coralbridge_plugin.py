@@ -2,11 +2,11 @@
 
 from typing import ClassVar, Literal
 
-from coralbridge.runtime import Adapter
 from frigate.detectors.detection_api import DetectionApi
 from frigate.detectors.detector_config import BaseDetectorConfig, ModelTypeEnum
 from pydantic import ConfigDict, Field, model_validator
 
+from coralbridge.runtime import Adapter
 from coralbridge.settings import Settings
 
 

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512">
+  <title>CoralBridge</title>
+  <defs>
+    <linearGradient id="slate" x2=".35" y2="1">
+      <stop stop-color="#27364c"/>
+      <stop offset="1" stop-color="#0d1422"/>
+    </linearGradient>
+    <linearGradient id="coral" x1=".7" y1="0" x2=".3" y2="1">
+      <stop stop-color="#ffb08d"/>
+      <stop offset=".5" stop-color="#ff806e"/>
+      <stop offset="1" stop-color="#ff5066"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="32" fill="url(#slate)"/>
+  <path d="M91 39a38 38 0 1 0 0 50" fill="none" stroke="url(#coral)" stroke-linecap="round" stroke-width="16"/>
+  <path d="M63 64h44" stroke="#ecfbff" stroke-width="11" stroke-linecap="round"/>
+  <circle cx="62" cy="64" r="13" fill="#ecfbff"/>
+</svg>

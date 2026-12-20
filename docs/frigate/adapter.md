@@ -28,7 +28,7 @@ source hashes, example YAML, product HTTP output, and detector status.
 
 Merge the appropriate example into your existing configuration:
 
-- [Stable 0.18.2](../../packaging/frigate/examples/stable.yml): `detectors` + `model`.
+- [Stable 0.18.3](../../packaging/frigate/examples/stable.yml): `detectors` + `model`.
 - [Pinned development](../../packaging/frigate/examples/development.yml): `models`
   + device strings, with options supplied through environment variables.
 
@@ -113,6 +113,42 @@ placeholder from an empty scene. Keep this detector check separate from the stoc
 Frigate health check. Do not automatically restart the whole NVR from detector
 status. Endpoint DNS is cached after resolution; restart the detector after an
 endpoint address change.
+
+## Service configuration and API
+
+Installed-service settings belong under `CoralBridge` in
+`appsettings.Production.json`; relative model paths use the executable directory.
+Enable strict TPU mode for this adapter. Merge these settings into the existing file.
+
+```json
+{
+  "CoralBridge": {
+    "ModelPath": "models/efficientdet_lite0_320_ptq_edgetpu.tflite",
+    "DefaultConfidence": 0.45,
+    "BindAddress": "0.0.0.0",
+    "Port": 5555,
+    "RequireEdgeTpu": true
+  }
+}
+```
+
+`BindAddress` and `Port` select the single listener. The default bind remains all
+interfaces for existing deployments; choose an appropriate trusted interface.
+The service is intended for a trusted local network and does not add authentication.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/` | Service information |
+| GET | `/health` | Readiness, TPU/model dimensions, process and model identity |
+| GET | `/stats` | Native inference statistics and bounded pipeline metrics |
+| POST | `/v1/vision/detection` | Multipart `image`, optional finite `min_confidence` in [0,1] |
+
+Successful responses contain `success: true` and `predictions`, which may be
+empty. Existing inference errors retain HTTP 200 with `success: false`; clients
+must inspect the envelope. Invalid, oversized, slow, or overloaded requests are
+explicitly rejected. Defaults allow four admitted requests, a 250 ms invocation
+queue wait, a 10 MiB request, and an 8 MiB image. See
+[service operations](#windows-service-settings) for all limits and error codes.
 
 ## Windows service settings
 

@@ -2,6 +2,9 @@
 
 ## Frigate adapter
 
+The stable build now pins **0.18.3** (`a19e23a`). The results below apply to
+the listed revisions. Repeat qualification on the current image before rollout.
+
 The dedicated `coralbridge` plugin was qualified in complete pinned Frigate
 images, including real TPU inference, positive/empty outputs, injected faults,
 a 60-second outage, and Windows service restart/recovery. Capture, recording,

@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/CoralBridge.Desktop/CoralBridge.Desktop.csproj" />
     <Project Path="src/CoralBridge.Service/CoralBridge.Service.csproj" />
     <Project Path="src/CoralBridge.Cli/CoralBridge.Cli.csproj" />
   </Folder>
