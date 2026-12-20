@@ -1,4 +1,4 @@
-# Frigate 0.18.3: merge model/detectors into your own configuration.
+# Frigate 0.18.4: merge model/detectors into your own configuration.
 # This standalone example intentionally has no cameras or MQTT connections.
 mqtt:
   enabled: false

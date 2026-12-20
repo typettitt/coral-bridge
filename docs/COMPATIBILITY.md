@@ -2,8 +2,10 @@
 
 ## Frigate adapter
 
-The stable build now pins **0.18.3** (`a19e23a`). The results below apply to
-the listed revisions. Repeat qualification on the current image before rollout.
+The stable build pins **0.18.4** (`e078001`). The stable adapter passed a configuration
+and HTTP check plus a live Windows PCIe Slim trial. An idle health probe after
+32 seconds reconnected successfully. The earlier fault tests below apply only
+to the listed revisions.
 
 The dedicated `coralbridge` plugin was qualified in complete pinned Frigate
 images, including real TPU inference, positive/empty outputs, injected faults,
@@ -34,7 +36,9 @@ The retained working combination is:
 - `tensorflowlite_c.dll` 2.4.1 from
   [ValYouW/tflite-dist v2.4.1](https://github.com/ValYouW/tflite-dist/releases/tag/v2.4.1).
 - Coral `edgetpu.dll` build dated July 20, 2021, runtime version 14.
-- EfficientDet Lite0 320 EdgeTPU model, RGB uint8 NHWC input, 320x320.
+- EfficientDet Lite0 320 Edge TPU (default) or the exact
+  [Slim v2.2 model](frigate/coral-benchmarks.md#trying-slim-safely) (experimental).
+  Both use 320 × 320 RGB uint8 NHWC input.
 
 The repository does not distribute the model or TensorFlow Lite DLL. Preserve
 your validated binaries during service updates. The Frigate adapter rejects

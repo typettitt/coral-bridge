@@ -106,6 +106,8 @@ See [detector monitoring](docs/frigate/adapter.md#monitor-the-detector) for stat
 
 In the October 2026 benchmark at **10 requests per second**, end-to-end p95 latency measured **28.20–28.57 ms** on the tested host with EfficientDet Lite0 320. All 2,000 staged-service calls finished within 50 ms. Three simultaneous clients sharing one TPU reached 80.82 ms p95.
 
+**Coral model comparison** · [See the results and recommended settings](docs/frigate/coral-benchmarks.md). In a Windows loopback trial, experimental YOLOv9s Slim reduced median detector time from 27.51 ms to 9.73 ms. Lite0 remains the default. [Try Slim on a test system](docs/frigate/coral-benchmarks.md#trying-slim-safely).
+
 The [benchmark report](docs/frigate/performance.md) explains the test setup and why native inference time differs from end-to-end latency.
 
 ## Project

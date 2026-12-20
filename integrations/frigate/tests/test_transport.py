@@ -300,3 +300,55 @@ def test_prediction_count_limit_is_enforced_before_returning_json():
                 transport.request("POST", "/detect", time.monotonic() + 1)
         finally:
             transport.close()
+
+
+def test_idle_probe_reconnects_before_service_timeout():
+    with peer(reply) as (url, calls):
+        transport = Transport(url)
+        try:
+            transport.request("GET", "/health", time.monotonic() + 1)
+            transport._last_response -= 26
+            transport.request("GET", "/health", time.monotonic() + 1)
+            transport.request("POST", "/detect", time.monotonic() + 1, b"x")
+            assert transport.generation == 2
+            assert calls[0][2] != calls[1][2] == calls[2][2]
+        finally:
+            transport.close()
+
+
+@pytest.mark.parametrize("method", ["GET", "POST"])
+def test_only_reused_health_get_retries_disconnect_once(method):
+    def disconnect(handler):
+        if len(handler.server.calls) == 1:
+            reply(handler)
+        else:
+            handler.close_connection = True
+
+    with peer(disconnect) as (url, calls):
+        transport = Transport(url)
+        transport.request("GET", "/health", time.monotonic() + 1)
+        with pytest.raises(ContractError):
+            transport.request(
+                method,
+                "/health" if method == "GET" else "/detect",
+                time.monotonic() + 1,
+            )
+        assert len(calls) == (3 if method == "GET" else 2)
+        assert not transport.connected
+
+
+def test_early_health_disconnect_recovers_on_fresh_socket():
+    def drop_second(handler):
+        if len(handler.server.calls) == 2:
+            handler.close_connection = True
+        else:
+            reply(handler)
+
+    with peer(drop_second) as (url, calls):
+        transport = Transport(url)
+        try:
+            transport.request("GET", "/health", time.monotonic() + 1)
+            assert transport.request("GET", "/health", time.monotonic() + 1)
+            assert len(calls) == 3 and transport.generation == 2
+        finally:
+            transport.close()

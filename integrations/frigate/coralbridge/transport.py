@@ -18,6 +18,8 @@ from .protocol import ContractError, decode_body
 
 BODY_LIMIT = 256 * 1024
 HEADER_LIMIT = 16 * 1024
+# The service expires idle connections after 30 seconds.
+HEALTH_IDLE_LIMIT = 25.0
 
 
 def _remaining(deadline):
@@ -127,6 +129,7 @@ class Transport:
         self._active_socket = None
         self._cancelled = threading.Event()
         self.generation = 0
+        self._last_response = 0.0
 
     @property
     def connected(self):
@@ -182,9 +185,36 @@ class Transport:
     def request(self, method, path, deadline, body=None, headers=None):
         """Read one bounded JSON response; never retry an ambiguous failed POST."""
         deadline = min(deadline, time.monotonic() + 1.0)
+        self._cancelled.clear()
+        probe = method == "GET" and path == "/health" and body is None
+        if probe and time.monotonic() - self._last_response >= HEALTH_IDLE_LIMIT:
+            self.close()
+        reused = self.connected
+        try:
+            return self._exchange(method, path, deadline, body, headers)
+        except ContractError as error:
+            # Only a stale reused health socket is safe to retry. Never replay
+            # inference or extend the deadline shared with the subsequent POST.
+            if not (
+                probe
+                and reused
+                and not self._cancelled.is_set()
+                and isinstance(
+                    error.__cause__,
+                    (
+                        http.client.RemoteDisconnected,
+                        ConnectionResetError,
+                        BrokenPipeError,
+                        ConnectionAbortedError,
+                    ),
+                )
+            ):
+                raise
+            return self._exchange(method, path, deadline, body, headers)
+
+    def _exchange(self, method, path, deadline, body, headers):
         try:
             _remaining(deadline)
-            self._cancelled.clear()
             if not self.connected:
                 self._connect(deadline)
             connection = self._connection
@@ -222,6 +252,7 @@ class Transport:
                 _remaining(deadline)
                 result = decode_body(b"".join(chunks))
                 _remaining(deadline)
+                self._last_response = time.monotonic()
                 return result
             finally:
                 response.close()

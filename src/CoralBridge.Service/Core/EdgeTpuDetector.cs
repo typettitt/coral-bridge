@@ -17,6 +17,8 @@ public sealed class EdgeTpuDetector : IObjectDetector
     private readonly TfLiteInterpreterHandle _interpreter = null!;
     private readonly EdgeTpuDelegateHandle? _edgeTpuDelegate;
     private readonly object _inferenceLock = new();
+    private readonly sbyte[]? _yoloScores;
+    private readonly sbyte[]? _yoloBoxes;
     private bool _disposed;
     private string? _fault;
 
@@ -83,10 +85,22 @@ public sealed class EdgeTpuDetector : IObjectDetector
             InputWidth = dims[2];
             if (TfLiteInterop.TfLiteTensorByteSize(inputTensor) != (nuint)checked(InputWidth * InputHeight * 3))
                 throw new InvalidDataException("Input tensor size does not match its dimensions.");
-            if (_interpreter.GetOutputTensorCount() != 4)
-                throw new InvalidDataException("Expected four post-processed output tensors.");
-            for (var index = 0; index < 4; index++)
-                ValidateOutputTensor(index);
+            if (ModelId == YoloSlimDecoder.ModelHash)
+            {
+                if (!UsingEdgeTpu || InputWidth != 320 || InputHeight != 320 || _interpreter.GetOutputTensorCount() != 2)
+                    throw new InvalidDataException("Expected YOLOv9 Slim on Edge TPU with two outputs.");
+                ValidateYoloOutput(0, 18);
+                ValidateYoloOutput(1, 4);
+                _yoloScores = new sbyte[YoloSlimDecoder.ScoreBytes];
+                _yoloBoxes = new sbyte[YoloSlimDecoder.BoxBytes];
+            }
+            else
+            {
+                if (_interpreter.GetOutputTensorCount() != 4)
+                    throw new InvalidDataException("Expected four post-processed output tensors.");
+                for (var index = 0; index < 4; index++)
+                    ValidateOutputTensor(index);
+            }
             _statsCollector?.SetDeviceInfo(deviceTypeStr, UsingEdgeTpu, ModelName, runtimeVersion);
             _logger.LogInformation("Detector initialized with Edge TPU: {UsingEdgeTpu}", UsingEdgeTpu);
         }
@@ -99,6 +113,15 @@ public sealed class EdgeTpuDetector : IObjectDetector
             _model?.Dispose();
             throw;
         }
+    }
+
+    private void ValidateYoloOutput(int index, int channels)
+    {
+        var tensor = _interpreter.GetOutputTensor(index);
+        if (tensor == IntPtr.Zero || TfLiteInterop.TfLiteTensorType(tensor) != TfLiteInterop.kTfLiteInt8 ||
+            TfLiteInterop.TfLiteTensorByteSize(tensor) != (nuint)(2100 * channels) ||
+            !_interpreter.GetTensorDimensions(tensor).SequenceEqual(new[] { 1, 2100, channels }))
+            throw new InvalidDataException($"Unexpected YOLO output {index}.");
     }
 
     public DetectionResult Detect(ReadOnlySpan<byte> imageData, int originalWidth, int originalHeight,
@@ -141,14 +164,34 @@ public sealed class EdgeTpuDetector : IObjectDetector
                 var parseStarted = Stopwatch.GetTimestamp();
                 try
                 {
-                    for (var index = 0; index < 4; index++)
-                        ValidateOutputTensor(index);
-                    detections = TensorOutputParser.Parse(
-                        _interpreter.GetOutputTensorDataAsFloat(0),
-                        _interpreter.GetOutputTensorDataAsFloat(1),
-                        _interpreter.GetOutputTensorDataAsFloat(2),
-                        _interpreter.GetOutputTensorDataAsFloat(3),
-                        originalWidth, originalHeight, confidenceThreshold);
+                    if (_yoloScores != null && _yoloBoxes != null)
+                    {
+                        ValidateYoloOutput(0, 18);
+                        ValidateYoloOutput(1, 4);
+                        _interpreter.CopyFromOutputTensor(0, System.Runtime.InteropServices.MemoryMarshal.AsBytes(_yoloScores.AsSpan()));
+                        _interpreter.CopyFromOutputTensor(1, System.Runtime.InteropServices.MemoryMarshal.AsBytes(_yoloBoxes.AsSpan()));
+                        detections = YoloSlimDecoder.Decode(_yoloScores, _yoloBoxes, confidenceThreshold)
+                            .Select(box => new Detection
+                            {
+                                Label = YoloSlimDecoder.GetLabel(box.Label),
+                                Confidence = box.Score,
+                                XMin = (int)(box.X1 * originalWidth),
+                                YMin = (int)(box.Y1 * originalHeight),
+                                XMax = (int)(box.X2 * originalWidth),
+                                YMax = (int)(box.Y2 * originalHeight)
+                            }).ToList();
+                    }
+                    else
+                    {
+                        for (var index = 0; index < 4; index++)
+                            ValidateOutputTensor(index);
+                        detections = TensorOutputParser.Parse(
+                            _interpreter.GetOutputTensorDataAsFloat(0),
+                            _interpreter.GetOutputTensorDataAsFloat(1),
+                            _interpreter.GetOutputTensorDataAsFloat(2),
+                            _interpreter.GetOutputTensorDataAsFloat(3),
+                            originalWidth, originalHeight, confidenceThreshold);
+                    }
                 }
                 finally
                 {

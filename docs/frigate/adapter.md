@@ -28,7 +28,7 @@ source hashes, example YAML, product HTTP output, and detector status.
 
 Merge the appropriate example into your existing configuration:
 
-- [Stable 0.18.3](../../packaging/frigate/examples/stable.yml): `detectors` + `model`.
+- [Stable 0.18.4](../../packaging/frigate/examples/stable.yml): `detectors` + `model`.
 - [Pinned development](../../packaging/frigate/examples/development.yml): `models`
   + device strings, with options supplied through environment variables.
 
@@ -74,6 +74,9 @@ is a failure. One reusable connection permits one detection in flight; no infere
 retry, redirect, or ambient proxy routing is allowed. Responses are bounded to
 256 KiB and 1,000 predictions. The absolute deadline includes DNS, JPEG encoding,
 health checks, body reads, and conversion, including continuously trickling peers.
+After 25 seconds idle the next health probe opens a fresh connection before
+the service's 30-second idle limit. If a reused connection drops during a
+health GET, the adapter retries that GET once within the same deadline.
 A timed-out worker cannot publish a late result or accumulate queued work.
 
 TPU health is validated at startup, at least every second while used, and after

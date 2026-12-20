@@ -2,9 +2,9 @@
   "schema_version": 1,
   "platform": "linux/amd64",
   "stable": {
-    "source_commit": "a19e23ae2dd3dd1082bf82a0ad5d2b62a5813676",
-    "version": "0.18.3-a19e23a",
-    "image": "ghcr.io/blakeblackshear/frigate@sha256:10f9d92e65d756e53b036b9cd32448e55ef16028e39ffac5bd66f76f2fe52c3a",
+    "source_commit": "e0780014718b952771387a121e2efa1d3b6638d4",
+    "version": "0.18.4-e078001",
+    "image": "ghcr.io/blakeblackshear/frigate@sha256:8fb6d291e58e6ace8bf597a88090b54a4227f01f52573f3c7aec421e3de9821b",
     "source_hashes": {
       "frigate/config/config.py": "2d35ebfdcaf1ae87b14fbeedcea2705dbc76eb039eb795a61ea632855c899630",
       "frigate/detectors/detector_types.py": "54cbdb078cc3bca2492189ad0915b0fd24a8d7113592225e478ba5f3eb922b99",

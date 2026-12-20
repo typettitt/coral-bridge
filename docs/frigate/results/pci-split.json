@@ -1,0 +1,27 @@
+{
+    "pci": true,
+    "count": 256,
+    "exactPersonProjection": true,
+    "trials": [
+        {
+            "split": false,
+            "p50": 22.7294,
+            "p95": 24.8429
+        },
+        {
+            "split": true,
+            "p50": 19.0554,
+            "p95": 20.8314
+        },
+        {
+            "split": true,
+            "p50": 18.759,
+            "p95": 20.28
+        },
+        {
+            "split": false,
+            "p50": 22.5886,
+            "p95": 24.7301
+        }
+    ]
+}

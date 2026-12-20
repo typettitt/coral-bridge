@@ -1,0 +1,124 @@
+{
+  "lite0": {
+    "retries": 1,
+    "model_id": "4b17288c7988973274c63e10c914748363e7795ba715c6d8d7db1a2b909744a5",
+    "counters": {
+      "success": 1056,
+      "empty_success": 63,
+      "failures": 0,
+      "unknown": 0,
+      "low_score": 0,
+      "degenerate": 0,
+      "consecutive_failures": 0
+    },
+    "peak": 52.6,
+    "totalMs": {
+      "50": 27.5051,
+      "95": 29.9748,
+      "99": 31.9691
+    }
+  },
+  "yolo": {
+    "retries": 0,
+    "model_id": "97570c0de7431f1e1f68578c1656ea65aff2626daaee9a724f69c5326270c06d",
+    "counters": {
+      "success": 1056,
+      "empty_success": 353,
+      "failures": 0,
+      "unknown": 1,
+      "low_score": 0,
+      "degenerate": 0,
+      "consecutive_failures": 0
+    },
+    "peak": 54.6,
+    "totalMs": {
+      "50": 9.7283,
+      "95": 12.7815,
+      "99": 14.1816
+    }
+  },
+  "quality": {
+    "images": 1024,
+    "clips": 1024,
+    "threshold": 0.5,
+    "small_area": 0.01,
+    "truck_as_car": false,
+    "excluded_labels": [],
+    "classes": {
+      "person": {
+        "frame_counts": {
+          "tp_up": 102,
+          "fp_down": 27,
+          "tp_same": 885,
+          "fp_same": 976,
+          "fp_up": 21,
+          "tp_down": 37
+        },
+        "paired_clip_delta_ci95": {
+          "recall": [
+            0.031407739764441944,
+            0.06662965019433648
+          ],
+          "precision": [
+            -0.006680470821510798,
+            0.03022078736060363
+          ],
+          "small_recall": [
+            0.03341902313624679,
+            0.07643312101910828
+          ],
+          "fp_per_frame": [
+            -0.01953125,
+            0.01171875
+          ],
+          "fp_frame_fraction": [
+            -0.01953125,
+            0.005859375
+          ]
+        },
+        "baseline": {
+          "objects": 1908,
+          "small": 714,
+          "tp": 741,
+          "fp": 61,
+          "fn": 1167,
+          "small_tp": 32,
+          "recall": 0.38836477987421386,
+          "precision": 0.9239401496259352,
+          "small_recall": 0.04481792717086835,
+          "fp_per_frame": 0.0595703125,
+          "fp_frame_fraction": 0.0517578125,
+          "ap50": 0.3796887065290656
+        },
+        "candidate": {
+          "objects": 1908,
+          "small": 714,
+          "tp": 831,
+          "fp": 57,
+          "fn": 1077,
+          "small_tp": 71,
+          "recall": 0.43553459119496857,
+          "precision": 0.9358108108108109,
+          "small_recall": 0.09943977591036414,
+          "fp_per_frame": 0.0556640625,
+          "fp_frame_fraction": 0.044921875,
+          "ap50": 0.4277079610818217
+        },
+        "delta": {
+          "objects": 0,
+          "small": 0,
+          "tp": 90,
+          "fp": -4,
+          "fn": -90,
+          "small_tp": 39,
+          "recall": 0.047169811320754707,
+          "precision": 0.011870661184875675,
+          "small_recall": 0.05462184873949579,
+          "fp_per_frame": -0.00390625,
+          "fp_frame_fraction": -0.0068359375,
+          "ap50": 0.048019254552756074
+        }
+      }
+    }
+  }
+}

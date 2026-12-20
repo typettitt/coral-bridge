@@ -6,6 +6,8 @@ at an evenly scheduled **10 requests/s** on the tested host. The aspirational
 were unchanged. These measurements are not a guarantee for every deployment or
 for simultaneous bursts.
 
+For the later PCIe model trials, see [Coral benchmarks and configuration advice](coral-benchmarks.md).
+
 ## Representative load
 
 Measured on 2026-10-24 with EfficientDet Lite0 320 EdgeTPU, the retained Windows
